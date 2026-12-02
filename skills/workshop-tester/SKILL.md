@@ -1,6 +1,6 @@
 ---
 name: workshop-tester
-description: AI-as-student module testing — reads a workshop module (AsciiDoc or markdown), executes each student step against a live environment, verifies expected outcomes, classifies failures, and produces a step-by-step pass/fail report. Use when a developer asks to run through, test, or validate workshop exercises.
+description: Persona-driven AI-as-student module testing — reads a workshop module (AsciiDoc or markdown), infers the target audience, executes each student step as one or more typed personas, annotates findings with persona-specific clarity gaps, and produces a readiness declaration per audience type. Use when a developer asks to run through, test, or validate workshop exercises.
 license: Apache-2.0
 compatibility: Requires bash 4.4+, oc/kubectl, and access to a running workshop environment. Designed for RHEL 8/9 with Cursor and Claude Code.
 metadata:
@@ -17,6 +17,8 @@ metadata:
 - Running a specific sub-module to check for instruction or infrastructure issues
 - Re-testing after fixes to confirm issues are resolved
 - Comparing test results across multiple test runs to track progress
+- Invoking as a named persona: "workshop-tester as junior-sysadmin"
+- Letting the skill infer the audience from workshop content when no persona is supplied
 
 ## Instructions
 
@@ -44,6 +46,38 @@ Before running tests, collect the following from the user:
 | Which module(s) to test | Yes | `module-02` or `all` |
 | OpenShift API URL | Yes (OCP) | `https://api.cluster.example.com:6443` |
 | Bastion hostname | If RHEL VM or dedicated OCP | `bastion.abc123.example.com` |
+| Persona | No — auto-detected | `junior-sysadmin` or custom inline description |
+
+## Persona System
+
+A persona defines who is taking the workshop and what they bring to and want from it. Each persona has four fields:
+
+| Field | Meaning |
+|---|---|
+| `role` | Human label (e.g., "Junior Sysadmin") |
+| `background` | Prior knowledge and tools they already know going in |
+| `goals` | What they want to accomplish by finishing the workshop |
+| `knowledge_gaps` | Things the workshop covers that they don't already know |
+
+### Canonical Personas
+
+| Name | Role | Typical Background |
+|---|---|---|
+| `junior-sysadmin` | Junior Sysadmin | 1–3 yrs Linux/bash, no containers or Kubernetes |
+| `senior-sysadmin` | Senior Sysadmin | Deep RHEL/Ansible, some containers, new to RHDP tooling |
+| `app-developer` | App Developer | Strong coding, container-aware, unfamiliar with RHEL-specific ops |
+| `devops-engineer` | DevOps Engineer | CI/CD and some Kubernetes, new to AgnosticD/RHDP workflows |
+| `workshop-instructor` | Workshop Instructor | Technical depth; testing whether students would follow the material |
+
+### Invocation Syntax
+
+```
+workshop-tester as junior-sysadmin           # named canonical persona
+workshop-tester as "field-engineer: ..."     # custom inline persona
+workshop-tester                              # auto-detect from workshop content
+```
+
+Custom personas follow the same four-field structure — supply any or all fields; the skill fills gaps from context.
 
 ## Step Parsing
 
@@ -94,6 +128,34 @@ myapp   1/1     Running   0          30s
 
 ## Execution Process
 
+### 0. Persona Detection (skip if persona was supplied at invocation)
+
+**0a — Infer persona scope from workshop content**
+
+Read the module file(s) and `antora.yml` (if present) to determine which canonical personas are realistic audience members:
+
+| Signal | Source | Effect |
+|---|---|---|
+| Stated prerequisites | Intro section or `antora.yml:prerequisites:` | Excludes personas who clearly exceed them |
+| Assumed tooling familiarity | First few steps — does the lab explain `oc`, or assume it? | Sets the lower experience bound |
+| Step complexity arc | How steep the progression is | Wide arc = wider persona range |
+| Topic domain | Ansible-heavy, OCP-heavy, or hybrid | Shapes which personas are realistic |
+
+**0b — Confirm persona scope with the user**
+
+Report the inferred set and ask for confirmation before testing:
+
+> "Based on the workshop content I'll annotate from these perspectives: `junior-sysadmin`, `senior-sysadmin`, `devops-engineer`. Does that match your intended audience? Add, remove, or substitute personas before we begin."
+
+**0c — If content signals are ambiguous, interview the user**
+
+Ask three targeted questions:
+1. "Who is the intended audience for this workshop?"
+2. "What prior knowledge should participants have coming in?"
+3. "What should they be able to do after completing it?"
+
+Propose a persona profile from the answers. User confirms or adjusts. Then proceed.
+
 ### 1. Pre-flight: Run Student Readiness Checks
 
 Before testing any module steps, run the **student-readiness** skill to verify the environment is functional. If readiness checks fail, stop and report — there's no point testing module steps on a broken environment.
@@ -112,6 +174,9 @@ For each parsed executable step:
 3. **Capture** stdout, stderr, and exit code
 4. **Verify** — if a verification section follows, execute it and compare actual vs. expected output
 5. **Record** the result: PASS, FAIL, or SKIP
+6. **Annotate** — for each confirmed persona in scope:
+   - If FAIL: add a `[persona-name] perspective` note — what that persona would experience and why it is hard for them given their `knowledge_gaps`
+   - If PASS but the step assumes knowledge in the persona's `knowledge_gaps`: add a `⚠ Clarity gap [persona-name]` note — the step technically works but would confuse this persona
 
 ### 3. Handle Failures
 
@@ -149,22 +214,36 @@ When classification is ambiguous, flag it with `[uncertain]` and explain the rea
 
 ## Output Format
 
-Present results as a structured report:
+Present results as a structured report with persona context in the header and per-step annotations below each finding:
 
 ```
 Module Test Report — module-02.adoc — GUID: abc123
-──────────────────────────────────────────────────────────
- #  Step                    Status  Category              Notes
- 1  oc login                PASS    —                     —
- 2  oc new-project myapp    PASS    —                     —
- 3  oc apply -f deploy.yml  FAIL    Instruction Fix       File path wrong: deploy.yml not in examples/
- 4  curl app route          SKIP    —                     Skipped (depends on #3)
- 5  oc get pods             FAIL    Infra/Deploy Fix      Operator CSV pending: openshift-gitops
- 6  argocd app sync myapp   FAIL    Infra/Deploy Fix      ArgoCD app Degraded: Helm values missing ingress.host
-──────────────────────────────────────────────────────────
- Result: 2 PASS, 3 FAIL, 1 SKIP
- Breakdown: 1 Instruction Fix, 2 Infra/Deployment Fix, 0 Rethink
+Personas: junior-sysadmin | senior-sysadmin | devops-engineer
+──────────────────────────────────────────────────────────────
+ #  Step                    Status  Category        Notes
+ 1  oc login                PASS    —               —
+ 2  oc new-project myapp    PASS    —               ⚠ Clarity gap [junior-sysadmin]: "project" vs
+                                                    "namespace" not explained; confusing for
+                                                    someone new to OpenShift
+ 3  oc apply -f deploy.yml  FAIL    Instruction Fix File path wrong: deploy.yml not in examples/
+                                                    [junior-sysadmin]: Error gives no hint about
+                                                    examples/ convention; needs a directory note
+                                                    [senior-sysadmin]: Would self-diagnose but
+                                                    should not need to
+ 4  curl app route          SKIP    —               Skipped (depends on #3)
+ 5  oc get pods             FAIL    Infra/Deploy Fix Operator CSV pending: openshift-gitops
+                                                    [junior-sysadmin]: CSV output is unreadable
+                                                    without prior context — add "What you should see"
+──────────────────────────────────────────────────────────────
+ Result: 1 PASS, 1 PASS with clarity gap, 2 FAIL, 1 SKIP
+ Breakdown: 1 Instruction Fix, 1 Infra/Deployment Fix, 0 Rethink
+
+Readiness Declaration
+ Ready for:     senior-sysadmin, devops-engineer
+ Not yet ready: junior-sysadmin (1 Instruction Fix, 1 clarity gap)
 ```
+
+Persona-specific annotations appear indented below the universal finding. Universal failures that affect all personas equally are noted once without persona labels.
 
 ## Post-Test Actions
 
@@ -176,8 +255,9 @@ After completing all steps:
    - For **Infra / Deployment Fix**: identify the config to change (e.g., "install the `openshift-gitops` operator" or "set `ingress.host` in Helm values for ArgoCD app `myapp`")
    - For **Rethink**: describe the design issue and suggest alternatives (e.g., "add a wait step after deployment before checking pods")
 3. **Group** findings by category so the developer can tackle instruction fixes, infra/deployment fixes, and rethinks separately
-4. **Optionally commit** the test report to git as a tracking artifact
-5. **Compare** against previous reports if re-running after fixes, showing which issues were resolved
+4. **Declare readiness** per persona: "Ready for X, Y — not yet ready for Z (N clarity gaps, M failures)"
+5. **Optionally commit** the test report to git as a tracking artifact
+6. **Compare** against previous reports if re-running after fixes, showing which issues were resolved and whether readiness has expanded to new persona types
 
 ## Escalation
 
