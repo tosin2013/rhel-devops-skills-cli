@@ -73,6 +73,20 @@ See the [Agent Skills specification](https://agentskills.io/specification) for
 - All tasks and variables should have descriptive names
 - Use `# shellcheck source=` directives for sourced files
 
+## Releasing a New Version
+
+The release workflow (`.github/workflows/release.yml`) triggers on a `v*` tag
+push and publishes a GitHub Release automatically. Before pushing the tag:
+
+1. Bump `INSTALLER_VERSION` in `lib/common.sh` to match the new version
+   (e.g., `readonly INSTALLER_VERSION="1.1.0"`).
+2. Run `bash tests/run-all.sh` and ShellCheck — both must pass.
+3. Commit the version bump: `git commit -m "chore: bump version to v1.1.0"`.
+4. Tag and push: `git tag v1.1.0 && git push origin v1.1.0`.
+
+The CI workflow creates the release archive and generates release notes from
+commits since the previous tag. No manual upload step is needed.
+
 ## License
 
 By contributing to this project, you agree that your contributions will be

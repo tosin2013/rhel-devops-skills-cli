@@ -22,7 +22,7 @@ Skills use the [Agent Skills open standard](https://agentskills.io/) (`SKILL.md`
 | **vp-deploy-validator** | Health check an already-running Validated Pattern — ArgoCD convergence, secrets, and jobs without reinstalling | Self-contained |
 | **agnosticd-hub-student** | Architect, size, and provision hub+student cluster topologies — Showroom on hub, each student on a separate SNO/compact cluster, with cloud quota pre-flight for AWS, GCP, and Azure | Self-contained |
 | **vp-submission** | Audit a Validated Pattern against VP tier requirements (Community, Tested, Maintained) and guide submission to validatedpatterns/docs | Self-contained |
-| **onboard** | Project onboarding assistant — reads `onboard.yml` manifests to install prerequisites, configure environments, and validate deployment readiness | Self-contained |
+| **project-onboard** | Project onboarding assistant — reads `onboard.yml` manifests to install prerequisites, configure environments, and validate deployment readiness | Self-contained |
 | **rhel-devops-auditor** | Audit projects against rhel-devops-skills-cli standards and generate structured PASS/WARN/FAIL reports with prioritized remediation plans | Self-contained |
 | **static-validation** | Offline static checks — render, schema, policy, secrets, and lint for Helm, Kustomize, and AgnosticD repos | Self-contained |
 

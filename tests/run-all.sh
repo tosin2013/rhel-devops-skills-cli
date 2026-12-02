@@ -8,7 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 total_pass=0
 total_fail=0
 total_run=0
-suites=("test-install.sh" "test-registry.sh" "test-validate.sh" "test-upgrade.sh")
+suites=("test-install.sh" "test-registry.sh" "test-validate.sh" "test-upgrade.sh" "test-scaffold.sh")
 
 echo "═══════════════════════════════════════════"
 echo "  rhel-devops-skills-cli Test Runner"
